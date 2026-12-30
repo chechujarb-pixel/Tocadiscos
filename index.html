@@ -156,7 +156,15 @@ li .ib{width:36px;height:36px;padding:0;flex:none;display:inline-flex;align-item
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
 <script>
 const $=i=>document.getElementById(i),au=$('au');let albums=[],cur=null,i=0,url,shuf=false,ctx,fl=[];
-const tags=f=>new Promise(r=>{try{jsmediatags.read(f,{onSuccess:x=>r(x.tags),onError:()=>r({})})}catch(e){r({})}});
+const leeTags=f=>new Promise(r=>{try{jsmediatags.read(f,{onSuccess:x=>r(x.tags||{}),onError:e=>{tags.err=(e&&(e.info||e.type))||'error';r({})}})}catch(e){tags.err=String(e&&e.message||e);r({})}});
+const tags=async f=>{
+ try{
+  const x=(f.name.split('.').pop()||'').toLowerCase(),n=/^(mp3|flac|ogg|opus)$/.test(x)?8*1048576:80*1048576;
+  const r=await leeTags(new Blob([await f.slice(0,n).arrayBuffer()]));
+  if(r&&Object.keys(r).length)return r;
+ }catch(e){tags.err=String(e&&e.message||e)}
+ return await leeTags(f);
+};
 const col=['#d9b23c','#e0765a','#6cc3c1','#b7c77a','#c9a0c8'];
 const fmt=s=>isFinite(s)?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'0:00';
 const pic=t=>t.picture?URL.createObjectURL(new Blob([new Uint8Array(t.picture.data)],{type:t.picture.format})):null;
@@ -168,14 +176,15 @@ async function load(list){
   const t=au_&&p.length==1?await tags(f):{};
   const k=p.length>1?p[p.length-2]:t.album||'Sin álbum';
   const key=p.length>1?p.slice(0,-1).join('/'):k;
-  if(!m.has(key))m.set(key,{n:k,t:[],imgs:[]});
+  if(!m.has(key))m.set(key,{n:k,t:[],imgs:[],pa:p.length>2?p[p.length-3]:''});
   const a=m.get(key);
   if(au_)a.t.push(f);else if(im)a.imgs.push(URL.createObjectURL(f));
  }
  albums=[...m.values()].filter(a=>a.t.length);
  albums.forEach((a,n)=>{a.c=col[n%5];a.t.sort((x,y)=>x.name.localeCompare(y.name,'es',{numeric:true}))});
  $('msg').textContent=albums.length?albums.length+' vinilo(s). Toca uno.':'No hay audios ahí. Prueba con otra carpeta.';
- for(const a of albums){const t=await tags(a.t[0]);a.art=t.TPE2?.data||t.aART?.data||t.artist||'Artista desconocido';a.n=t.album||a.n;a.t.forEach(f=>{f._alb=a.n;f._art=a.art;f._imgs=a.imgs});const p=pic(t);if(p)a.imgs.unshift(p)}
+ let sin=0;
+ for(const a of albums){const t=await tags(a.t[0]);if(!t.album)sin++;a.art=t.TPE2?.data||t.aART?.data||t.artist||a.pa||'Artista desconocido';a.n=t.album||a.n;a.t.forEach(f=>{f._alb=a.n;f._art=a.art;f._imgs=a.imgs});const p=pic(t);if(p)a.imgs.unshift(p)}
  const mm=new Map;
  for(const a of albums){
   const k=(a.art+'|'+a.n).toLowerCase().trim(),m=mm.get(k);
@@ -186,7 +195,7 @@ async function load(list){
  }
  albums=[...mm.values()];
  albums.forEach(a=>a.t.sort((x,y)=>x.name.localeCompare(y.name,'es',{numeric:true})));
- $('msg').textContent=albums.length+' vinilo(s). Toca uno.';
+ $('msg').textContent=albums.length+' vinilo(s). Toca uno.'+(sin?' \u00b7 '+sin+' sin etiqueta de \u00e1lbum'+(tags.err?' ('+tags.err+')':''):'');
  render();portadas();
 }
 function paint(e,a,n=0){e.style.setProperty('--c',a.c);e.style.backgroundImage=a.imgs[n]?`url("${a.imgs[n]}")`:''}
